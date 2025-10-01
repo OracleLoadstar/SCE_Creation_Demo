@@ -84,6 +84,7 @@ const languages = {
         mustBeValidNumber: " must be a valid number",
         // UI Text
         cardName: "Support Card Name",
+        cardGradeHeader: "Grade",
         cardNamePlaceholder: "Enter support card name",
         shareButton: "Share",
         backToTop: "Back to top",
@@ -201,6 +202,7 @@ const languages = {
         mustBeValidNumber: "必须是有效的数字",
         // UI Text
         cardName: "支援卡名称",
+        cardGradeHeader: "等级分级",
         cardNamePlaceholder: "请输入支援卡名称",
         shareButton: "分享",
         backToTop: "返回顶部",

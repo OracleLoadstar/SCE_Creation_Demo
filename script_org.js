@@ -412,13 +412,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
 
                 // 调用Cloudflare Worker
-                const response = await fetch('https://sce_cat.apicloud.ip-ddns.com', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify(formData)
-                });
+                const response = await fetch(\'https://api.oraclestar.cn/api/umasce\');
 
                 if (!response.ok) {
                     throw new Error(`Worker request failed: ${response.status}`);
@@ -1391,28 +1385,43 @@ document.getElementById('clearCache').addEventListener('click', clearCache);
     }
 
     // 获取预设数据
-    async function fetchPresetData() {
-        if (presetDataCache) {
-            return presetDataCache;
-        }
+    async function fetchPresetData(gradeFilter = 'all') {
         showLoadingIndicator(true);
         try {
-            // 注意：浏览器 fetch 无法直接设置代理，请确保网络环境允许访问
-            const response = await fetch('https://sce_data.apicloud.ip-ddns.com/', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                }
-            });
+            // First, fetch all card names and IDs
+            const response = await fetch(\'https://api.oraclestar.cn/api/umasce\');
             if (!response.ok) {
                 throw new Error(`HTTP error! status: ${response.status}`);
             }
             const data = await response.json();
-            presetDataCache = data;
+            
+            // Filter data by grade if a specific grade is selected
+            if (gradeFilter !== 'all') {
+                return data.filter(card => card.grade === gradeFilter);
+            }
             return data;
         } catch (error) {
-            console.error('Error fetching preset data:', error);
-            showNotification(i18n.errorFetchingPresets || '获取预设数据失败', 'error');
+            console.error(\'Error fetching preset data:\', error);
+            showNotification(i18n.errorFetchingPresets || \'获取预设数据失败\', \'error\');
+            return null;
+        } finally {
+            showLoadingIndicator(false);
+        }
+    }
+
+    // New function to fetch specific card data by ID
+    async function fetchCardDataById(cardId) {
+        showLoadingIndicator(true);
+        try {
+            const response = await fetch(`https://api.oraclestar.cn/api/umasce?id=${cardId}`);
+            if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+            }
+            const data = await response.json();
+            return data;
+        } catch (error) {
+            console.error(`Error fetching card data for ID ${cardId}:`, error);
+            showNotification(i18n.errorFetchingCardData || \'获取卡片数据失败\', \'error\');
             return null;
         } finally {
             showLoadingIndicator(false);
@@ -1478,18 +1487,34 @@ document.getElementById('clearCache').addEventListener('click', clearCache);
 
         const searchContainer = document.createElement('div');
         searchContainer.style.padding = '10px 15px';
-        searchContainer.style.borderBottom = '1px solid #ddd';
-
-        const searchInput = document.createElement('input');
-        searchInput.type = 'text';
-        searchInput.placeholder = i18n.searchPlaceholder || '搜索支援卡名称...';
-        searchInput.style.width = '100%';
-        searchInput.style.padding = '8px';
-        searchInput.style.boxSizing = 'border-box';
+        searchContainer.style.borderBottom = '1px solid #ddd';        const searchInput = document.createElement(\'input\');
+        searchInput.type = \'text\';
+        searchInput.placeholder = i18n.searchPlaceholder || \'搜索支援卡名称...\';
+        searchInput.style.width = \'70%\';
+        searchInput.style.padding = \'8px\';
+        searchInput.style.boxSizing = \'border-box\';
         searchInput.oninput = () => filterTable(searchInput.value);
         searchContainer.appendChild(searchInput);
 
-        const tableContainer = document.createElement('div');
+        const gradeSelect = document.createElement(\'select\');
+        gradeSelect.style.width = \'28%\';
+        gradeSelect.style.padding = \'8px\';
+        gradeSelect.style.boxSizing = \'border-box\';
+        gradeSelect.innerHTML = `
+            <option value=\"all\">${i18n.allGrades || \'所有等级\\'}</option>
+            <option value=\"SSR\">SSR</option>
+            <option value=\"SR\">SR</option>
+            <option value=\"R\">R</option>
+            <option value=\"N\">N</option>
+        `;
+        gradeSelect.onchange = async () => {
+            const selectedGrade = gradeSelect.value;
+            const filteredData = await fetchPresetData(selectedGrade);
+            if (filteredData) {
+                updatePresetTable(filteredData);
+            }
+        };
+        searchContainer.appendChild(gradeSelect);const tableContainer = document.createElement('div');
         tableContainer.style.overflowY = 'auto'; // 使表格内容可滚动
         tableContainer.style.padding = '0 15px 15px 15px'; // 内边距
         tableContainer.style.flexGrow = '1'; // 占据剩余空间
@@ -1498,49 +1523,45 @@ document.getElementById('clearCache').addEventListener('click', clearCache);
         table.id = 'preset-table';
         table.style.width = '100%';
         table.style.borderCollapse = 'collapse';
-        table.style.marginTop = '10px';
-
-        const thead = document.createElement('thead');
+        const thead = document.createElement(\'thead\');
         thead.innerHTML = `
             <tr>
-                <th style="text-align: left; padding: 8px; border-bottom: 1px solid #ddd;">${i18n.cardNameHeader || '支援卡名称'}</th>
-                <th style="text-align: left; padding: 8px; border-bottom: 1px solid #ddd;">${i18n.cardTypeHeader || '类别'}</th>
-                <th style="text-align: center; padding: 8px; border-bottom: 1px solid #ddd;">${i18n.useButtonHeader || '复制'}</th>
+                <th style=\"text-align: left; padding: 8px; border-bottom: 1px solid #ddd;\">${i18n.cardNameHeader || \'支援卡名称\'}</th>
+                <th style=\"text-align: left; padding: 8px; border-bottom: 1px solid #ddd;\">${i18n.cardGradeHeader || \'等级分级\'}</th>
+                <th style=\"text-align: center; padding: 8px; border-bottom: 1px solid #ddd;\">${i18n.useButtonHeader || \'复制\'}</th>
             </tr>
         `;
         table.appendChild(thead);
 
-        const tbody = document.createElement('tbody');
+        const tbody = document.createElement(\'tbody\');
         data.forEach(card => {
             const row = tbody.insertRow();
-            row.dataset.cardData = JSON.stringify(card); // 将卡片数据存储在行上
+            row.dataset.cardId = card.id; // 将卡片ID存储在行上
 
             const nameCell = row.insertCell();
-            nameCell.textContent = card.CardName;
-            nameCell.style.padding = '8px';
-            nameCell.style.borderBottom = '1px solid #eee';
+            nameCell.textContent = card.name;
+            nameCell.style.padding = \'8px\';
+            nameCell.style.borderBottom = \'1px solid #eee\';
 
-            const typeCell = row.insertCell();
-            typeCell.textContent = typeMap[card.type] || card.type; // 使用映射转换类型
-            typeCell.style.padding = '8px';
-            typeCell.style.borderBottom = '1px solid #eee';
+            const gradeCell = row.insertCell();
+            gradeCell.textContent = card.grade; // 显示等级分级
+            gradeCell.style.padding = \'8px\';
+            gradeCell.style.borderBottom = \'1px solid #eee\';
 
             const actionCell = row.insertCell();
-            actionCell.style.textAlign = 'center';
-            actionCell.style.padding = '8px';
-            actionCell.style.borderBottom = '1px solid #eee';
+            actionCell.style.textAlign = \'center\';
+            actionCell.style.padding = \'8px\';
+            actionCell.style.borderBottom = \'1px solid #eee\';
 
-            const copyIcon = document.createElement('span');
-            copyIcon.classList.add('material-icons');
-            copyIcon.textContent = 'content_copy';
-            copyIcon.style.cursor = 'pointer';
-            copyIcon.style.verticalAlign = 'middle'; // 垂直居中图标
-            copyIcon.title = i18n.usePresetTooltip || '使用此预设'; // 添加提示文字
-            copyIcon.onclick = () => fillFormData(card);
+            const copyIcon = document.createElement(\'span\');
+            copyIcon.classList.add(\'material-icons\');
+            copyIcon.textContent = \'content_copy\';
+            copyIcon.style.cursor = \'pointer\';
+            copyIcon.style.verticalAlign = \'middle\'; // 垂直居中图标
+            copyIcon.title = i18n.usePresetTooltip || \'使用此预设\'; // 添加提示文字
+            copyIcon.onclick = () => fetchAndFillCardData(card.id);
             actionCell.appendChild(copyIcon);
-        });
-        table.appendChild(tbody);
-        tableContainer.appendChild(table);
+        });tableContainer.appendChild(table);
 
         modal.appendChild(header);
         modal.appendChild(searchContainer);
@@ -1570,100 +1591,55 @@ document.getElementById('clearCache').addEventListener('click', clearCache);
     }
 
     // 填充表单数据
-    function fillFormData(cardData) {
-        console.log('Filling form with card:', cardData.CardName);
-        // 字段映射 (API字段 -> 表单ID)
-        const fieldMap = {
-            'CardName': 'card_name',
-            'type': 'type_static',
-            'fs': 'friendship_award', // API 'fs' 对应 'friendship_award'
-            'es': 'enthusiasm_award',
-            'tr': 'training_award',
-            'gat': 'strike_point', // API 'gat' 对应 'strike_point'
-            'trap': 'friendship_point', // API 'trap' 对应 'friendship_point'
-            'spd': 'speed_bonus',
-            'sta': 'stamina_bonus',
-            'pow': 'power_bonus',
-            'will': 'willpower_bonus',
-            'wit': 'wit_bonus',
-            'sp': 'sp_bonus',
-            // 枚举字段映射 (如果需要填充枚举)
-            'efs': 'enum_friendship_award',
-            'ees': 'enum_enthusiasm_award',
-            'etr': 'enum_training_award',
-            'egat': 'enum_strike_point',
-            'etrap': 'enum_friendship_point',
-            'espd': 'enum_speed_bonus',
-            'esta': 'enum_stamina_bonus',
-            'epow': 'enum_power_bonus',
-            'ewill': 'enum_willpower_bonus',
-            'ewit': 'enum_wit_bonus',
-            'esp': 'enum_sp_bonus'
+    async function fetchAndFillCardData(cardId) {
+        const cardData = await fetchCardDataById(cardId);
+        if (!cardData) return;
+
+        console.log('Filling form with card:', cardData.name);
+
+        const mapping = {
+            "fs": "friendship_award",
+            "es": "enthusiasm_award",
+            "tr": "training_award",
+            "trap": "friendship_point",
+            "gap": "strike_point",
+            "spd": "speed_bonus",
+            "std": "stamina_bonus",
+            "pow": "power_bonus",
+            "will": "willpower_bonus",
+            "wit": "wit_bonus",
+            "sp": "sp_bonus",
+            "friendshipBonus": "enum_friendship_award",
+            "moodEffect": "enum_enthusiasm_award",
+            "traningEffect": "enum_training_award",
+            "initalFriendship": "enum_friendship_point",
+            "specialtyPriority": "enum_strike_point",
+            "speedBonus": "enum_speed_bonus",
+            "staminaBonus": "enum_stamina_bonus",
+            "powerBonus": "enum_power_bonus",
+            "gutsBonus": "enum_willpower_bonus",
+            "witBonus": "enum_wit_bonus",
+            "spBonus": "enum_sp_bonus"
         };
 
-        let hasEnumValues = false;
-        const enumFields = ['efs', 'ees', 'etr', 'egat', 'etrap', 'espd', 'esta', 'epow', 'ewill', 'ewit', 'esp'];
-
-        // 检查是否存在非零的固有加成值
-        for (const field of enumFields) {
-            if (cardData[field] !== undefined && cardData[field] !== 0 && cardData[field] !== null) {
-                hasEnumValues = true;
-                break;
-            }
-        }
-
-        // 填充所有字段（包括枚举和非枚举）
-        for (const [apiField, formId] of Object.entries(fieldMap)) {
+        // 填充表单
+        for (const apiField in mapping) {
+            const formId = mapping[apiField];
             const element = document.getElementById(formId);
             if (element && cardData[apiField] !== undefined) {
-                // 特殊处理 card_name 和 type_static
-                if (formId === 'card_name') {
-                    element.value = cardData[apiField];
-                } else if (formId === 'type_static') {
-                    // 确保类型值在下拉选项中存在
-                    const typeValue = cardData[apiField].toString();
-                    if ([...element.options].some(opt => opt.value === typeValue)) {
-                        element.value = typeValue;
-                    } else {
-                        console.warn(`Type value ${typeValue} not found in select options.`);
-                        // 可以设置一个默认值或保持不变
-                    }
-                } else {
-                    // 填充其他字段（包括枚举字段）
-                    element.value = cardData[apiField];
-                }
-            } else if (element && formId.startsWith('enum_')) {
-                 // 如果API数据中没有对应的枚举字段，则清空枚举输入框
-                 element.value = 0;
+                element.value = cardData[apiField];
+            } else if (element) {
+                element.value = 0;
             }
         }
 
-
-        // 如果存在固有加成值，则启用枚举拓展并显示
-        const enableEnumCheckbox = document.getElementById('enable_enum');
-        const enumCard = document.getElementById('enum_card');
-        if (enableEnumCheckbox && enumCard) {
-            if (hasEnumValues) {
-                enableEnumCheckbox.checked = true;
-                enumCard.style.display = 'block';
-            } else {
-                 // 如果没有固有加成值，可以选择取消勾选并隐藏 (可选逻辑)
-                 enableEnumCheckbox.checked = false;
-                 enumCard.style.display = 'none';
-                 // 清空所有枚举输入框的值
-                 for (const [apiField, formId] of Object.entries(fieldMap)) {
-                     if (formId.startsWith('enum_')) {
-                         const element = document.getElementById(formId);
-                         if (element) {
-                             element.value = 0;
-                         }
-                     }
-                 }
-            }
+        // 确保 card_name 字段被正确填充
+        if (cardData.name) {
+            document.getElementById('card_name').value = cardData.name;
         }
 
-        showNotification(`${i18n.presetApplied || '已应用预设'}: ${cardData.CardName}`, 'success');
-        closeModal();
+        closeModal(); // 关闭弹窗
+        showNotification(i18n.notifications.presetLoaded || '预设已加载！', 'success');
     }
 
     // 关闭弹窗
@@ -1773,3 +1749,43 @@ if ('serviceWorker' in navigator) {
 //     }
 
 // });
+
+
+    function updatePresetTable(data) {
+        const tbody = document.querySelector("#preset-table tbody");
+        if (!tbody) return;
+
+        // Clear existing table body
+        tbody.innerHTML = '';
+
+        // Populate table with new data
+        data.forEach(card => {
+            const row = tbody.insertRow();
+            row.dataset.cardId = card.id; // 将卡片ID存储在行上
+
+            const nameCell = row.insertCell();
+            nameCell.textContent = card.name;
+            nameCell.style.padding = '8px';
+            nameCell.style.borderBottom = '1px solid #eee';
+
+            const gradeCell = row.insertCell();
+            gradeCell.textContent = card.grade; // 显示等级分级
+            gradeCell.style.padding = '8px';
+            gradeCell.style.borderBottom = '1px solid #eee';
+
+            const actionCell = row.insertCell();
+            actionCell.style.textAlign = 'center';
+            actionCell.style.padding = '8px';
+            actionCell.style.borderBottom = '1px solid #eee';
+
+            const copyIcon = document.createElement('span');
+            copyIcon.classList.add('material-icons');
+            copyIcon.textContent = 'content_copy';
+            copyIcon.style.cursor = 'pointer';
+            copyIcon.style.verticalAlign = 'middle'; // 垂直居中图标
+            copyIcon.title = i18n.usePresetTooltip || '使用此预设'; // 添加提示文字
+            copyIcon.onclick = () => fetchAndFillCardData(card.id);
+            actionCell.appendChild(copyIcon);
+        });
+    }
+
